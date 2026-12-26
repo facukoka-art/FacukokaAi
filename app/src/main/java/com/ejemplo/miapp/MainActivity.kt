@@ -1,8 +1,10 @@
 package com.ejemplo.miapp
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -12,28 +14,59 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
   private lateinit var chat: LinearLayout
   private lateinit var scroll: ScrollView
   private lateinit var caja: EditText
+  private val prefs by lazy { getSharedPreferences("chats", 0) }
+  private var msgs = JSONArray()
+  private var clave = ""
 
   private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
   private fun color(c: String) = Color.parseColor(c)
-  private fun fondo(c: String) = GradientDrawable().apply {
-    setColor(color(c)); cornerRadius = dp(22).toFloat()
+  private fun fondo(c: String, radio: Int = 24) = GradientDrawable().apply {
+    setColor(color(c)); cornerRadius = dp(radio).toFloat()
   }
-
-  private fun boton(t: String, c: String, accion: () -> Unit) = TextView(this).apply {
-    text = t; textSize = 16f; gravity = Gravity.CENTER
-    setTextColor(Color.WHITE); background = fondo(c)
-    setPadding(dp(16), dp(12), dp(16), dp(12))
+  private fun texto(t: String, tam: Float, c: String = "#FFFFFF") = TextView(this).apply {
+    text = t; textSize = tam; setTextColor(color(c))
+  }
+  private fun redondo(t: String, c: String, accion: () -> Unit) = texto(t, 20f).apply {
+    gravity = Gravity.CENTER; background = fondo(c)
+    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
     setOnClickListener { accion() }
   }
 
-  private fun burbuja(t: String, mia: Boolean) {
-    val v = TextView(this).apply {
-      text = t; textSize = 17f; setTextColor(Color.WHITE)
+  private fun saludo(): String {
+    val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val hora = when (h) {
+      in 6..11 -> "Buen día ☀️"
+      in 12..19 -> "Buenas tardes"
+      else -> "¿Charla nocturna? 🌙"
+    }
+    return listOf(hora, "¿Qué hacemos hoy?", "¿Prendemos algo? 🔦",
+      "Acá estoy, Facu", "¿En qué te ayudo?").random()
+  }
+
+  private fun bienvenida() {
+    chat.gravity = Gravity.CENTER
+    chat.addView(texto("🌵", 56f).apply { gravity = Gravity.CENTER })
+    chat.addView(texto(saludo(), 26f).apply {
+      gravity = Gravity.CENTER; typeface = Typeface.SERIF
+      setPadding(0, dp(12), 0, dp(28))
+    })
+    listOf("🔦 Prendé la linterna", "🌑 Apagá la linterna").forEach { s ->
+      chat.addView(texto(s, 16f).apply {
+        background = fondo("#0A1A3F"); setPadding(dp(20), dp(14), dp(20), dp(14))
+        setOnClickListener { enviar(s.drop(3)) }
+      }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+    }
+  }
+
+  private fun pintar(t: String, mia: Boolean) {
+    val v = texto(t, 17f).apply {
       background = fondo(if (mia) "#0B2A6B" else "#111318")
       setPadding(dp(16), dp(12), dp(16), dp(12))
     }
@@ -42,6 +75,43 @@ class MainActivity : Activity() {
       topMargin = dp(10)
     })
     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+  }
+
+  private fun guardar(t: String, mia: Boolean) {
+    pintar(t, mia)
+    msgs.put(JSONObject().put("t", t).put("mia", mia))
+    prefs.edit().putString(clave, msgs.toString()).apply()
+  }
+
+  private fun nuevo() {
+    chat.removeAllViews()
+    msgs = JSONArray()
+    clave = "c_" + System.currentTimeMillis()
+    bienvenida()
+  }
+
+  private fun abrir(c: String) {
+    chat.removeAllViews(); chat.gravity = Gravity.TOP
+    clave = c
+    msgs = JSONArray(prefs.getString(c, "[]"))
+    for (i in 0 until msgs.length()) {
+      val m = msgs.getJSONObject(i)
+      pintar(m.getString("t"), m.getBoolean("mia"))
+    }
+  }
+
+  private fun historial() {
+    val lista = prefs.all.keys.filter { it.startsWith("c_") }.sortedDescending()
+    val titulos = lista.map {
+      JSONArray(prefs.getString(it, "[]")).optJSONObject(0)?.optString("t") ?: "Chat"
+    }
+    AlertDialog.Builder(this).setTitle(if (lista.isEmpty()) "Sin chats todavía" else "Tus chats")
+      .setItems(titulos.toTypedArray()) { _, i -> abrir(lista[i]) }.show()
+  }
+
+  private fun acciones() {
+    val op = arrayOf("Prendé la linterna", "Apagá la linterna")
+    AlertDialog.Builder(this).setItems(op) { _, i -> enviar(op[i]) }.show()
   }
 
   private fun linterna(encender: Boolean) {
@@ -82,16 +152,17 @@ class MainActivity : Activity() {
       tema && parecido(w, "on prende prender prendeme encende enciende encender") -> {
         linterna(true); "Linterna prendida 🔦"
       }
-      parecido(w, "hola buenas") -> "¡Hola! Puedo prender o apagar la linterna."
+      parecido(w, "hola buenas") -> listOf("¡Hola! 🌵", "¡Buenas! ¿Qué hacemos?", "¡Holaa!").random()
       else -> "Todavía no sé hacer eso 🤔"
     }
   }
 
   private fun enviar(t: String) {
     if (t.isBlank()) return
-    burbuja(t, true)
+    if (msgs.length() == 0) { chat.removeAllViews(); chat.gravity = Gravity.TOP }
+    guardar(t, true)
     caja.setText("")
-    burbuja(responder(t), false)
+    guardar(responder(t), false)
   }
 
   private fun dictar() {
@@ -100,7 +171,7 @@ class MainActivity : Activity() {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
       }, 1)
-    } catch (e: Exception) { burbuja("Tu celu no tiene dictado disponible", false) }
+    } catch (e: Exception) { Toast.makeText(this, "Sin dictado disponible", Toast.LENGTH_SHORT).show() }
   }
 
   override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -110,8 +181,6 @@ class MainActivity : Activity() {
     }
   }
 
-  private fun saludo() = burbuja("¿En qué te ayudo? 🌵", false)
-
   override fun onCreate(savedInstanceState: Bundle?) {
     setTheme(android.R.style.Theme_Material_NoActionBar)
     super.onCreate(savedInstanceState)
@@ -120,32 +189,32 @@ class MainActivity : Activity() {
     window.navigationBarColor = Color.BLACK
 
     chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    scroll = ScrollView(this).apply { addView(chat) }
+    scroll = ScrollView(this).apply { isFillViewport = true; addView(chat) }
     caja = EditText(this).apply {
-      hint = "Escribí un mensaje"; background = fondo("#111318")
-      setTextColor(Color.WHITE); setHintTextColor(color("#7C8496"))
-      setPadding(dp(16), dp(12), dp(16), dp(12))
+      hint = "Preguntá a FacukokaAi"; background = null; maxLines = 4
+      setTextColor(Color.WHITE); setHintTextColor(color("#8B95AD"))
     }
 
     val arriba = LinearLayout(this).apply {
       gravity = Gravity.CENTER_VERTICAL
-      addView(TextView(context).apply {
-        text = "FacukokaAi"; textSize = 22f; setTextColor(color("#5B8CFF"))
-      }, LinearLayout.LayoutParams(0, -2, 1f))
-      addView(boton("Nuevo chat", "#111318") { chat.removeAllViews(); saludo() })
+      addView(redondo("☰", "#111318") { historial() })
+      addView(texto("FacukokaAi", 20f, "#5B8CFF").apply { gravity = Gravity.CENTER },
+        LinearLayout.LayoutParams(0, -2, 1f))
+      addView(redondo("✎", "#111318") { nuevo() })
     }
-    val rapidos = LinearLayout(this).apply {
-      addView(boton("🔦 Prender", "#0B2A6B") { enviar("prende la linterna") })
-      addView(boton("Apagar", "#111318") { enviar("apaga la linterna") },
-        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-    }
-    val abajo = LinearLayout(this).apply {
+    val botones = LinearLayout(this).apply {
       gravity = Gravity.CENTER_VERTICAL
-      addView(boton("🎤", "#111318") { dictar() })
-      addView(caja, LinearLayout.LayoutParams(0, -2, 1f).apply {
-        marginStart = dp(8); marginEnd = dp(8)
-      })
-      addView(boton("➤", "#1E4FD8") { enviar(caja.text.toString()) })
+      addView(redondo("+", "#14264F") { acciones() })
+      addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+      addView(redondo("🎤", "#14264F") { dictar() })
+      addView(View(context), LinearLayout.LayoutParams(dp(10), 1))
+      addView(redondo("➤", "#2563EB") { enviar(caja.text.toString()) })
+    }
+    val capsula = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL; background = fondo("#0A1330", 30)
+      setPadding(dp(12), dp(8), dp(12), dp(12))
+      addView(caja, LinearLayout.LayoutParams(-1, -2))
+      addView(botones)
     }
 
     setContentView(LinearLayout(this).apply {
@@ -154,9 +223,8 @@ class MainActivity : Activity() {
       setPadding(dp(14), dp(14), dp(14), dp(14))
       addView(arriba)
       addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-      addView(rapidos, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-      addView(abajo)
+      addView(capsula, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     })
-    saludo()
+    nuevo()
   }
 }
