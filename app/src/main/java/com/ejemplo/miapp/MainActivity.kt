@@ -18,17 +18,40 @@ class MainActivity : Activity() {
     cm.setTorchMode(id, encender)
   }
 
-  private fun actuar(r: String, t: String): String = try {
-    val json = JSONObject(r)
-    val conf = json.optDouble("confidence", 0.0)
-    val accion = json.optJSONArray("function_calls")?.optJSONObject(0)?.optString("name")
-    when {
-      conf < 0.6 -> "No entendí 🤔 (confianza $conf)"
-      accion != null && Regex("\\bon\\b|prend|encend").containsMatchIn(t.lowercase()) -> { linterna(true); "Linterna prendida 🔦 (confianza $conf)" }
-      accion != null && Regex("\\boff\\b|apag").containsMatchIn(t.lowercase()) -> { linterna(false); "Linterna apagada (confianza $conf)" }
+  private fun distancia(a: String, b: String): Int {
+    var fila = IntArray(b.length + 1) { it }
+    for (i in 1..a.length) {
+      val nueva = IntArray(b.length + 1)
+      nueva[0] = i
+      for (j in 1..b.length) {
+        val costo = if (a[i - 1] == b[j - 1]) 0 else 1
+        nueva[j] = minOf(nueva[j - 1] + 1, fila[j] + 1, fila[j - 1] + costo)
+      }
+      fila = nueva
+    }
+    return fila[b.length]
+  }
+
+  private fun parecido(palabras: List<String>, lista: String) = palabras.any { p ->
+    lista.split(" ").any { c ->
+      val margen = if (c.length >= 7) 2 else if (c.length >= 4) 1 else 0
+      distancia(p, c) <= margen
+    }
+  }
+
+  private fun actuar(r: String, t: String): String {
+    val limpio = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD)
+      .replace(Regex("\\p{Mn}+"), "")
+    val w = limpio.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+    val tema = parecido(w, "linterna luz flashlight foco")
+    val off = parecido(w, "off apaga apagar apagame quita")
+    val on = parecido(w, "on prende prender prendeme encende enciende encender activa")
+    return when {
+      tema && off -> { linterna(false); "Linterna apagada" }
+      tema && on -> { linterna(true); "Linterna prendida 🔦" }
       else -> "No entendí 🤔"
     }
-  } catch (e: Exception) { r }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
