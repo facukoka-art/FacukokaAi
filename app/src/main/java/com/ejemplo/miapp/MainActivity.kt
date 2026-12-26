@@ -306,6 +306,39 @@ class MainActivity : Activity() {
     if (prefs.getBoolean("voz", false)) voz?.speak(m, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
   }
 
+  private fun confirmar(encender: Boolean) {
+    val d = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
+    fun opcion(t: String, c: String, accion: () -> Unit) = texto(t, 16f).apply {
+      gravity = Gravity.CENTER; background = fondo(c)
+      setPadding(0, dp(14), 0, dp(14))
+      setOnClickListener { d.dismiss(); accion() }
+    }
+    val tarjeta = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL; background = fondo("#0A1330", 30); isClickable = true
+      setPadding(dp(20), dp(24), dp(20), dp(20))
+      addView(texto("🔦", 36f).apply { gravity = Gravity.CENTER })
+      addView(texto(if (encender) "¿Prendo la linterna?" else "¿Apago la linterna?", 20f).apply {
+        gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(20))
+      })
+      addView(LinearLayout(context).apply {
+        addView(opcion("No", "#1A1D24") { contestar("Dale, no hago nada") },
+          LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        addView(opcion("Sí", "#2563EB") {
+          linterna(encender)
+          contestar(if (encender) "Linterna prendida 🔦" else "Linterna apagada")
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+      })
+    }
+    d.setContentView(FrameLayout(this).apply {
+      setBackgroundColor(color("#B3000000"))
+      setPadding(dp(14), dp(14), dp(14), dp(24))
+      addView(tarjeta, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+    })
+    tarjeta.translationY = dp(300).toFloat()
+    d.show()
+    tarjeta.animate().translationY(0f).setDuration(220).start()
+  }
+
   private fun consultarCactus(t: String) {
     val chatActual = clave
     Thread {
@@ -320,14 +353,7 @@ class MainActivity : Activity() {
           contestar("Todavía no sé hacer eso 🤔")
         } else {
           val encender = !accion.contains("off")
-          android.app.AlertDialog.Builder(this)
-            .setMessage(if (encender) "¿Prendo la linterna?" else "¿Apago la linterna?")
-            .setPositiveButton("Sí") { _, _ ->
-              linterna(encender)
-              contestar(if (encender) "Linterna prendida 🔦" else "Linterna apagada")
-            }
-            .setNegativeButton("No") { _, _ -> contestar("Dale, no hago nada") }
-            .show()
+          confirmar(encender)
         }
       }
     }.start()
