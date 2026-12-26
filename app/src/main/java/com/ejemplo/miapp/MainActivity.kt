@@ -18,14 +18,14 @@ class MainActivity : Activity() {
     cm.setTorchMode(id, encender)
   }
 
-  private fun actuar(r: String): String = try {
+  private fun actuar(r: String, t: String): String = try {
     val json = JSONObject(r)
     val conf = json.optDouble("confidence", 0.0)
     val accion = json.optJSONArray("function_calls")?.optJSONObject(0)?.optString("name")
     when {
       conf < 0.6 -> "No entendí 🤔 (confianza $conf)"
-      accion == "flashlight_on" -> { linterna(true); "Linterna prendida 🔦 (confianza $conf)" }
-      accion == "flashlight_off" -> { linterna(false); "Linterna apagada (confianza $conf)" }
+      accion != null && Regex("\\bon\\b|prend|encend").containsMatchIn(t.lowercase()) -> { linterna(true); "Linterna prendida 🔦 (confianza $conf)" }
+      accion != null && Regex("\\boff\\b|apag").containsMatchIn(t.lowercase()) -> { linterna(false); "Linterna apagada (confianza $conf)" }
       else -> "No entendí 🤔"
     }
   } catch (e: Exception) { r }
@@ -47,7 +47,7 @@ class MainActivity : Activity() {
       val texto = caja.text.toString()
       Thread {
         val r = String(preguntar(assets.open("needle3.cact").readBytes(), texto))
-        runOnUiThread { salida.text = actuar(r); boton.isEnabled = true }
+        runOnUiThread { salida.text = actuar(r, texto); boton.isEnabled = true }
       }.start()
     }
   }
