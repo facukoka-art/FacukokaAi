@@ -143,6 +143,20 @@ class MainActivity : Activity() {
   }
 
   private fun comando(w: List<String>, limpio: String): String? {
+    val cuenta = Regex("(\\d+(?:[.,]\\d+)?)\\s*(\\+|-|\\*|x|/|por|mas|menos|dividido por|dividido entre|dividido|entre)\\s*(\\d+(?:[.,]\\d+)?)").find(limpio)
+    if (cuenta != null) {
+      val (x, op, y) = cuenta.destructured
+      val a = x.replace(",", ".").toDouble()
+      val b = y.replace(",", ".").toDouble()
+      val res = when (op) {
+        "+", "mas" -> a + b
+        "-", "menos" -> a - b
+        "*", "x", "por" -> a * b
+        else -> if (b == 0.0) return "No se puede dividir por cero 🤯" else a / b
+      }
+      val lindo = java.text.DecimalFormat("#.####").format(res)
+      return "Da $lindo 🧮"
+    }
     if (parecido(w, "alarma despertame despiertame despertador")) {
       val m = Regex("(\\d{1,2})(?:[:. h](\\d{2}))?").find(limpio)
         ?: return "Decime la hora con números, por ejemplo: despertame a las 7"
