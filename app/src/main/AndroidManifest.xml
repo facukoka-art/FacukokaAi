@@ -4,7 +4,7 @@
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="android.intent.category.LAUNCHER"/>
   </intent></queries>
-  <application android:icon="@drawable/icono" android:label="Mi App IA">
+  <application android:icon="@drawable/icono" android:label="FacukokaAi">
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
