@@ -257,7 +257,7 @@ class MainActivity : Activity() {
         linterna(true); "Linterna prendida 🔦"
       }
       parecido(w, "hola buenas") -> listOf("¡Hola! 🌵", "¡Buenas! ¿Qué hacemos?", "¡Holaa!").random()
-      else -> "Todavía no sé hacer eso 🤔"
+      else -> "__cactus__"
     }
   }
 
@@ -280,12 +280,52 @@ class MainActivity : Activity() {
     super.onDestroy()
   }
 
+  external fun preguntar(modelo: ByteArray, texto: String): ByteArray
+
+  private val modeloCactus by lazy {
+    System.loadLibrary("puente")
+    assets.open("needle3.cact").readBytes()
+  }
+
+  private fun contestar(m: String) {
+    guardar(m, false)
+    if (prefs.getBoolean("voz", false)) voz?.speak(m, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
+  }
+
+  private fun consultarCactus(t: String) {
+    val chatActual = clave
+    Thread {
+      val accion = try {
+        val json = synchronized(this) { JSONObject(String(preguntar(modeloCactus, t))) }
+        if (json.optDouble("confidence", 0.0) < 0.6) null
+        else json.optJSONArray("function_calls")?.optJSONObject(0)?.optString("name")
+      } catch (e: Throwable) { null }
+      runOnUiThread {
+        if (clave != chatActual || isFinishing) return@runOnUiThread
+        if (accion == null || !accion.contains("flashlight")) {
+          contestar("Todavía no sé hacer eso 🤔")
+        } else {
+          val encender = !accion.contains("off")
+          android.app.AlertDialog.Builder(this)
+            .setMessage(if (encender) "¿Prendo la linterna?" else "¿Apago la linterna?")
+            .setPositiveButton("Sí") { _, _ ->
+              linterna(encender)
+              contestar(if (encender) "Linterna prendida 🔦" else "Linterna apagada")
+            }
+            .setNegativeButton("No") { _, _ -> contestar("Dale, no hago nada") }
+            .show()
+        }
+      }
+    }.start()
+  }
+
   private fun enviar(t: String) {
     if (t.isBlank()) return
     if (msgs.length() == 0) { chat.removeAllViews(); chat.gravity = Gravity.TOP }
     guardar(t, true)
     caja.setText("")
     val r = procesar(t)
+    if (r == "__cactus__") { consultarCactus(t); return }
     guardar(r, false)
     if (prefs.getBoolean("voz", false)) voz?.speak(r, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
   }
