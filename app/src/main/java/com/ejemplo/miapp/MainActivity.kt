@@ -1,11 +1,34 @@
 package com.ejemplo.miapp
 
 import android.app.Activity
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.os.Bundle
 import android.widget.*
+import org.json.JSONObject
 
 class MainActivity : Activity() {
   external fun preguntar(modelo: ByteArray, texto: String): ByteArray
+
+  private fun linterna(encender: Boolean) {
+    val cm = getSystemService(CameraManager::class.java)
+    val id = cm.cameraIdList.first {
+      cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+    }
+    cm.setTorchMode(id, encender)
+  }
+
+  private fun actuar(r: String): String = try {
+    val json = JSONObject(r)
+    val conf = json.optDouble("confidence", 0.0)
+    val accion = json.optJSONArray("function_calls")?.optJSONObject(0)?.optString("name")
+    when {
+      conf < 0.6 -> "No entendí 🤔 (confianza $conf)"
+      accion == "flashlight_on" -> { linterna(true); "Linterna prendida 🔦 (confianza $conf)" }
+      accion == "flashlight_off" -> { linterna(false); "Linterna apagada (confianza $conf)" }
+      else -> "No entendí 🤔"
+    }
+  } catch (e: Exception) { r }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -24,7 +47,7 @@ class MainActivity : Activity() {
       val texto = caja.text.toString()
       Thread {
         val r = String(preguntar(assets.open("needle3.cact").readBytes(), texto))
-        runOnUiThread { salida.text = r; boton.isEnabled = true }
+        runOnUiThread { salida.text = actuar(r); boton.isEnabled = true }
       }.start()
     }
   }
