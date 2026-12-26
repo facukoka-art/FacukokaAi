@@ -111,18 +111,55 @@ class MainActivity : Activity() {
     }
   }
 
-  private fun historial() {
-    val lista = prefs.all.keys.filter { it.startsWith("c_") }.sortedDescending()
-    val titulos = lista.map {
-      JSONArray(prefs.getString(it, "[]")).optJSONObject(0)?.optString("t") ?: "Chat"
+  private fun panelLateral(titulo: String, llenar: (LinearLayout, android.app.Dialog) -> Unit) {
+    val d = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
+    val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    val panel = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL; background = fondo("#07101F"); isClickable = true
+      setPadding(dp(16), dp(48), dp(16), dp(16))
+      addView(texto(titulo, 22f, "#5B8CFF").apply { setPadding(dp(8), 0, 0, dp(16)) })
+      addView(ScrollView(context).apply { addView(lista) })
     }
-    AlertDialog.Builder(this).setTitle(if (lista.isEmpty()) "Sin chats todavía" else "Tus chats")
-      .setItems(titulos.toTypedArray()) { _, i -> abrir(lista[i]) }.show()
+    llenar(lista, d)
+    val ancho = (resources.displayMetrics.widthPixels * 0.8).toInt()
+    d.setContentView(FrameLayout(this).apply {
+      setBackgroundColor(color("#B3000000"))
+      setOnClickListener { d.dismiss() }
+      addView(panel, FrameLayout.LayoutParams(ancho, -1))
+    })
+    panel.translationX = -ancho.toFloat()
+    d.show()
+    panel.animate().translationX(0f).setDuration(220).start()
   }
 
-  private fun acciones() {
-    val op = arrayOf("Prendé la linterna", "Apagá la linterna")
-    AlertDialog.Builder(this).setItems(op) { _, i -> enviar(op[i]) }.show()
+  private fun item(t: String) = texto(t, 16f).apply {
+    background = fondo("#0F1B36", 16); maxLines = 1
+    ellipsize = android.text.TextUtils.TruncateAt.END
+    setPadding(dp(16), dp(14), dp(16), dp(14))
+    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+  }
+
+  private fun historial() = panelLateral("Tus chats") { lista, d ->
+    val claves = prefs.all.keys.filter { it.startsWith("c_") }.sortedDescending()
+    if (claves.isEmpty()) lista.addView(item("Sin chats todavía"))
+    claves.forEach { c ->
+      val t = JSONArray(prefs.getString(c, "[]")).optJSONObject(0)?.optString("t") ?: "Chat"
+      lista.addView(item(t).apply {
+        setOnClickListener { d.dismiss(); abrir(c) }
+        setOnLongClickListener {
+          prefs.edit().remove(c).apply()
+          visibility = View.GONE
+          if (c == clave) nuevo()
+          true
+        }
+      })
+    }
+  }
+
+  private fun acciones() = panelLateral("Acciones") { lista, d ->
+    listOf("Prendé la linterna", "Apagá la linterna", "Qué hora es", "Cuánta batería tengo").forEach { a ->
+      lista.addView(item(a).apply { setOnClickListener { d.dismiss(); enviar(a) } })
+    }
   }
 
   private fun linterna(encender: Boolean) {
@@ -213,7 +250,7 @@ class MainActivity : Activity() {
       .replace(Regex("\\p{Mn}+"), "")
     val w = limpio.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
     comando(w, limpio)?.let { return it }
-    val tema = parecido(w, "linterna luz flashlight foco")
+    val tema = parecido(w, "linterna luz flashlight foco") || limpio.trim() in listOf("apaga", "apagar", "prende", "prender")
     return when {
       tema && parecido(w, "off apaga apagar apagame") -> { linterna(false); "Linterna apagada" }
       tema && parecido(w, "on prende prender prendeme encende enciende encender") -> {
