@@ -82,6 +82,24 @@ class MainActivity : Activity() {
       gravity = if (mia) Gravity.END else Gravity.START
       topMargin = dp(10)
     })
+    if (!mia) {
+      val fila = LinearLayout(this)
+      fun chico(icono: String, accion: () -> Unit) = texto(icono, 13f).apply {
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        setOnClickListener { accion() }
+        fila.addView(this)
+      }
+      chico("🔊") {
+        if (voz?.isSpeaking == true) voz?.stop()
+        else voz?.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
+      }
+      chico("📋") {
+        getSystemService(android.content.ClipboardManager::class.java)
+          .setPrimaryClip(android.content.ClipData.newPlainText("mensaje", t))
+        Toast.makeText(this, "Copiado", Toast.LENGTH_SHORT).show()
+      }
+      chat.addView(fila, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.START })
+    }
     v.alpha = 0f
     v.translationY = dp(16).toFloat()
     v.animate().alpha(1f).translationY(0f).setDuration(220).start()
@@ -303,7 +321,7 @@ class MainActivity : Activity() {
 
   private fun contestar(m: String) {
     guardar(m, false)
-    if (prefs.getBoolean("voz", false)) voz?.speak(m, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
+    if (false) voz?.speak(m, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
   }
 
   private fun confirmar(encender: Boolean) {
@@ -367,7 +385,7 @@ class MainActivity : Activity() {
     val r = procesar(t)
     if (r == "__cactus__") { consultarCactus(t); return }
     guardar(r, false)
-    if (prefs.getBoolean("voz", false)) voz?.speak(r, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
+    if (false) voz?.speak(r, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
   }
 
   private fun dictar() {
@@ -408,14 +426,6 @@ class MainActivity : Activity() {
       addView(redondo("☰", "#111318") { historial() })
       addView(texto("FacukokaAi", 20f, "#5B8CFF").apply { gravity = Gravity.CENTER },
         LinearLayout.LayoutParams(0, -2, 1f))
-      val altavoz = redondo(if (prefs.getBoolean("voz", false)) "🔊" else "🔇", "#111318") {}
-      altavoz.setOnClickListener {
-        val activa = !prefs.getBoolean("voz", false)
-        prefs.edit().putBoolean("voz", activa).apply()
-        altavoz.text = if (activa) "🔊" else "🔇"
-        if (!activa) voz?.stop()
-      }
-      addView(altavoz)
       addView(redondo("✎", "#111318") { nuevo() })
     }
     val botones = LinearLayout(this).apply {
