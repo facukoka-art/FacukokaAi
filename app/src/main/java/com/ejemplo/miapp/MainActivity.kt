@@ -239,7 +239,7 @@ class MainActivity : Activity() {
     caja.setText("")
     val r = procesar(t)
     guardar(r, false)
-    voz?.speak(r, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
+    if (prefs.getBoolean("voz", true)) voz?.speak(r, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
   }
 
   private fun dictar() {
@@ -280,6 +280,14 @@ class MainActivity : Activity() {
       addView(redondo("☰", "#111318") { historial() })
       addView(texto("FacukokaAi", 20f, "#5B8CFF").apply { gravity = Gravity.CENTER },
         LinearLayout.LayoutParams(0, -2, 1f))
+      val altavoz = redondo(if (prefs.getBoolean("voz", true)) "🔊" else "🔇", "#111318") {}
+      altavoz.setOnClickListener {
+        val activa = !prefs.getBoolean("voz", true)
+        prefs.edit().putBoolean("voz", activa).apply()
+        altavoz.text = if (activa) "🔊" else "🔇"
+        if (!activa) voz?.stop()
+      }
+      addView(altavoz)
       addView(redondo("✎", "#111318") { nuevo() })
     }
     val botones = LinearLayout(this).apply {
