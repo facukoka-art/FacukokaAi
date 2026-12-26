@@ -142,10 +142,52 @@ class MainActivity : Activity() {
     }
   }
 
+  private fun comando(w: List<String>, limpio: String): String? {
+    if (parecido(w, "alarma despertame despiertame despertador")) {
+      val m = Regex("(\\d{1,2})(?:[:. h](\\d{2}))?").find(limpio)
+        ?: return "Decime la hora con números, por ejemplo: despertame a las 7"
+      var h = m.groupValues[1].toInt()
+      val min = m.groupValues[2].toIntOrNull() ?: 0
+      if (h < 12 && Regex("tarde|noche|pm").containsMatchIn(limpio)) h += 12
+      if (h > 23 || min > 59) return "Esa hora no existe 🤔"
+      return try {
+        startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+          .putExtra(android.provider.AlarmClock.EXTRA_HOUR, h)
+          .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, min)
+          .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true))
+        "Pedí la alarma para las %d:%02d ⏰ Revisala en tu reloj".format(h, min)
+      } catch (e: Exception) { "No pude crear la alarma" }
+    }
+    if (parecido(w, "bateria pila")) {
+      val b = getSystemService(android.os.BatteryManager::class.java)
+      return "Tenés ${b.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)}% de batería 🔋"
+    }
+    if ("hora" in w || "ora" in w) {
+      return "Son las " + java.text.SimpleDateFormat("HH:mm").format(java.util.Date()) + " 🕒"
+    }
+    val i = w.indexOfFirst { parecido(listOf(it), "abri abre abrir abrime") }
+    if (i >= 0) {
+      val pedido = w.drop(i + 1).filter { it !in listOf("la", "el", "app", "de") }.joinToString("")
+      if (pedido.isEmpty()) return "¿Qué app abro?"
+      val apps = packageManager.queryIntentActivities(
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+      fun nombre(a: android.content.pm.ResolveInfo) =
+        a.loadLabel(packageManager).toString().lowercase().replace(Regex("[^a-z]"), "")
+      val mejor = apps.minByOrNull { distancia(pedido, nombre(it)) } ?: return "No encontré apps"
+      if (distancia(pedido, nombre(mejor)) > if (pedido.length >= 6) 2 else 1) return "No encontré esa app"
+      val abrirApp = packageManager.getLaunchIntentForPackage(mejor.activityInfo.packageName)
+        ?: return "No pude abrirla"
+      startActivity(abrirApp)
+      return "Abriendo ${mejor.loadLabel(packageManager)} 🚀"
+    }
+    return null
+  }
+
   private fun responder(t: String): String {
     val limpio = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD)
       .replace(Regex("\\p{Mn}+"), "")
     val w = limpio.split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+    comando(w, limpio)?.let { return it }
     val tema = parecido(w, "linterna luz flashlight foco")
     return when {
       tema && parecido(w, "off apaga apagar apagame") -> { linterna(false); "Linterna apagada" }
