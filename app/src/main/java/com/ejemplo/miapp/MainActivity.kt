@@ -189,6 +189,11 @@ class MainActivity : Activity() {
   }
 
   private fun acciones() = panelLateral("Acciones") { lista, d ->
+    lista.addView(item("🧠 Importar Gemma").apply { setOnClickListener {
+      d.dismiss()
+      startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
+    } })
     listOf("Prendé la linterna", "Apagá la linterna", "Qué hora es", "Cuánta batería tengo").forEach { a ->
       lista.addView(item(a).apply { setOnClickListener { d.dismiss(); enviar(a) } })
     }
@@ -357,6 +362,69 @@ class MainActivity : Activity() {
     tarjeta.animate().translationY(0f).setDuration(220).start()
   }
 
+  private var motor: com.google.ai.edge.litertlm.Engine? = null
+  private val candado = Any()
+  private val archivoGemma by lazy { java.io.File(filesDir, "gemma.litertlm") }
+
+  private fun importar(uri: android.net.Uri) {
+    contestar("Copiando el modelo, esperá… ⏳")
+    Thread {
+      val m = try {
+        val temp = java.io.File(filesDir, "gemma.tmp")
+        contentResolver.openInputStream(uri)!!.use { entra ->
+          temp.outputStream().use { entra.copyTo(it) }
+        }
+        check(temp.length() > 100_000_000) { "ese archivo no parece el modelo" }
+        check(temp.renameTo(archivoGemma)) { "no pude guardarlo" }
+        "¡Gemma lista! 🧠 Ya podés charlar"
+      } catch (e: Throwable) { "No pude importar: ${e.message}" }
+      runOnUiThread { contestar(m) }
+    }.start()
+  }
+
+  private fun conversarGemma(t: String) {
+    if (!archivoGemma.exists()) {
+      contestar("Para charlar, tocá + y después Importar Gemma 🧠")
+      return
+    }
+    val datos = getSharedPreferences("datos", 0)
+    val guardados = datos.getStringSet("lista", emptySet())!!.toMutableSet()
+    val bajo = t.lowercase().trim()
+    if (bajo.startsWith("mi ") || bajo.startsWith("record")) {
+      guardados.add(t.trim())
+      datos.edit().putStringSet("lista", guardados).apply()
+    }
+    val previos = (maxOf(0, msgs.length() - 7) until msgs.length() - 1).joinToString("\n") {
+      val m = msgs.getJSONObject(it)
+      (if (m.getBoolean("mia")) "Usuario: " else "Vos: ") + m.getString("t").take(200)
+    }
+    val contexto = "Sos FacukokaAi, un asistente amable. Respondé en español, corto y claro.\n" +
+      "Datos que te contó el usuario (usalos si preguntan):\n" + guardados.joinToString("\n") +
+      "\nConversación reciente:\n" + previos
+    val chatActual = clave
+    val espera = texto("Pensando… 💭", 14f, "#7C8496")
+    chat.addView(espera)
+    Thread {
+      val r = try {
+        synchronized(candado) {
+          val e = motor ?: com.google.ai.edge.litertlm.Engine(
+            com.google.ai.edge.litertlm.EngineConfig(
+              modelPath = archivoGemma.path,
+              backend = com.google.ai.edge.litertlm.Backend.CPU(),
+              cacheDir = cacheDir.path)
+          ).also { it.initialize(); motor = it }
+          e.createConversation(com.google.ai.edge.litertlm.ConversationConfig(
+            systemInstruction = com.google.ai.edge.litertlm.Contents.of(contexto))
+          ).use { it.sendMessage(t).toString().trim() }
+        }
+      } catch (e: Throwable) { "Gemma falló: ${e.message}" }
+      runOnUiThread {
+        chat.removeView(espera)
+        if (clave == chatActual && !isFinishing) contestar(r)
+      }
+    }.start()
+  }
+
   private fun consultarCactus(t: String) {
     val chatActual = clave
     Thread {
@@ -368,7 +436,7 @@ class MainActivity : Activity() {
       runOnUiThread {
         if (clave != chatActual || isFinishing) return@runOnUiThread
         if (accion == null || !accion.contains("flashlight")) {
-          contestar("Todavía no sé hacer eso 🤔")
+          conversarGemma(t)
         } else {
           val encender = !accion.contains("off")
           confirmar(encender)
@@ -399,6 +467,7 @@ class MainActivity : Activity() {
 
   override fun onActivityResult(req: Int, res: Int, data: Intent?) {
     super.onActivityResult(req, res, data)
+    if (req == 2 && res == RESULT_OK) { data?.data?.let { importar(it) }; return }
     if (req == 1 && res == RESULT_OK) {
       enviar(data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: "")
     }
