@@ -367,7 +367,25 @@ class MainActivity : Activity() {
   private val archivoGemma by lazy { java.io.File(filesDir, "gemma.litertlm") }
 
   private fun importar(uri: android.net.Uri) {
-    contestar("Copiando el modelo, esperá… ⏳")
+    val carga = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
+    carga.setCancelable(false)
+    val tarjeta = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL; background = fondo("#0A1330", 30)
+      setPadding(dp(24), dp(24), dp(24), dp(24))
+      addView(texto("🧠", 40f).apply { gravity = Gravity.CENTER })
+      addView(texto("Importando Gemma…", 20f).apply {
+        gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(16))
+      })
+      addView(ProgressBar(context))
+      addView(texto("No cierres la app", 13f, "#7C8496").apply {
+        gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0)
+      })
+    }
+    carga.setContentView(FrameLayout(this).apply {
+      setBackgroundColor(color("#CC000000")); setPadding(dp(32), 0, dp(32), 0)
+      addView(tarjeta, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+    })
+    carga.show()
     Thread {
       val m = try {
         val temp = java.io.File(filesDir, "gemma.tmp")
@@ -378,7 +396,7 @@ class MainActivity : Activity() {
         check(temp.renameTo(archivoGemma)) { "no pude guardarlo" }
         "¡Gemma lista! 🧠 Ya podés charlar"
       } catch (e: Throwable) { "No pude importar: ${e.message}" }
-      runOnUiThread { contestar(m) }
+      runOnUiThread { carga.dismiss(); contestar(m) }
     }.start()
   }
 
@@ -402,8 +420,15 @@ class MainActivity : Activity() {
       "Datos que te contó el usuario (usalos si preguntan):\n" + guardados.joinToString("\n") +
       "\nConversación reciente:\n" + previos
     val chatActual = clave
-    val espera = texto("Pensando… 💭", 14f, "#7C8496")
+    val espera = texto("● ● ●", 14f, "#5B8CFF").apply {
+      background = fondo("#111318"); setPadding(dp(18), dp(12), dp(18), dp(12))
+      layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) }
+    }
     chat.addView(espera)
+    espera.startAnimation(android.view.animation.AlphaAnimation(1f, 0.25f).apply {
+      duration = 600; repeatCount = -1; repeatMode = android.view.animation.Animation.REVERSE
+    })
+    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     Thread {
       val r = try {
         synchronized(candado) {
