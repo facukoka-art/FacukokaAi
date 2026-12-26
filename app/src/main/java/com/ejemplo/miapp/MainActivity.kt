@@ -115,7 +115,7 @@ class MainActivity : Activity() {
     val d = android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
     val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     val panel = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL; background = fondo("#07101F"); isClickable = true
+      orientation = LinearLayout.VERTICAL; background = fondo("#07101F").apply { val r = dp(28).toFloat(); cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) }; isClickable = true
       setPadding(dp(16), dp(48), dp(16), dp(16))
       addView(texto(titulo, 22f, "#5B8CFF").apply { setPadding(dp(8), 0, 0, dp(16)) })
       addView(ScrollView(context).apply { addView(lista) })
@@ -139,12 +139,26 @@ class MainActivity : Activity() {
     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
   }
 
-  private fun historial() = panelLateral("Tus chats") { lista, d ->
+  private fun historial() = panelLateral("🌵 FacukokaAi") { lista, d ->
+    lista.addView(item("＋  Nuevo chat").apply {
+      background = fondo("#2563EB", 16); gravity = Gravity.CENTER
+      setOnClickListener { d.dismiss(); nuevo() }
+    })
+    lista.addView(texto("Tus chats", 13f, "#7C8496").apply { setPadding(dp(8), dp(12), 0, dp(10)) })
     val claves = prefs.all.keys.filter { it.startsWith("c_") }.sortedDescending()
     if (claves.isEmpty()) lista.addView(item("Sin chats todavía"))
     claves.forEach { c ->
       val t = JSONArray(prefs.getString(c, "[]")).optJSONObject(0)?.optString("t") ?: "Chat"
-      lista.addView(item(t).apply {
+      val fecha = java.text.SimpleDateFormat("dd/MM  HH:mm")
+        .format(java.util.Date(c.removePrefix("c_").toLong()))
+      lista.addView(item("").apply {
+        val titulo = if (t.length > 24) t.take(24) + "…" else t
+        val s = android.text.SpannableString("💬  $titulo\n$fecha")
+        val desde = s.length - fecha.length
+        s.setSpan(android.text.style.RelativeSizeSpan(0.75f), desde, s.length, 0)
+        s.setSpan(android.text.style.ForegroundColorSpan(color("#7C8496")), desde, s.length, 0)
+        maxLines = 2; text = s
+        if (c == clave) background = fondo("#1B2F5E", 16)
         setOnClickListener { d.dismiss(); abrir(c) }
         setOnLongClickListener {
           prefs.edit().remove(c).apply()
