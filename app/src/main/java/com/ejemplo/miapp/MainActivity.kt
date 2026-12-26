@@ -37,6 +37,12 @@ class MainActivity : Activity() {
     gravity = Gravity.CENTER; background = fondo(c)
     layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
     setOnClickListener { accion() }
+    setOnTouchListener { boton, e ->
+      val escala = if (e.action == android.view.MotionEvent.ACTION_DOWN ||
+        e.action == android.view.MotionEvent.ACTION_MOVE) 0.9f else 1f
+      boton.animate().scaleX(escala).scaleY(escala).setDuration(90).start()
+      false
+    }
   }
 
   private fun saludo(): String {
@@ -51,6 +57,8 @@ class MainActivity : Activity() {
   }
 
   private fun bienvenida() {
+    chat.alpha = 0f
+    chat.animate().alpha(1f).setDuration(350).start()
     chat.gravity = Gravity.CENTER
     chat.addView(texto("🌵", 56f).apply { gravity = Gravity.CENTER })
     chat.addView(texto(saludo(), 26f).apply {
@@ -74,6 +82,9 @@ class MainActivity : Activity() {
       gravity = if (mia) Gravity.END else Gravity.START
       topMargin = dp(10)
     })
+    v.alpha = 0f
+    v.translationY = dp(16).toFloat()
+    v.animate().alpha(1f).translationY(0f).setDuration(220).start()
     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
   }
 
