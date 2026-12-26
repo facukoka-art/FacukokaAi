@@ -199,12 +199,33 @@ class MainActivity : Activity() {
     }
   }
 
+  private var voz: android.speech.tts.TextToSpeech? = null
+  private val atajos by lazy { getSharedPreferences("atajos", 0) }
+
+  private fun procesar(t: String): String {
+    if ("=" in t) {
+      val a = t.substringBefore("=").trim().lowercase()
+      val b = t.substringAfter("=").trim()
+      if (a.isEmpty() || b.isEmpty()) return "Usá: atajo = pedido"
+      atajos.edit().putString(a, b).apply()
+      return "Aprendido: $a significa $b 🧠"
+    }
+    return responder(atajos.getString(t.trim().lowercase(), null) ?: t)
+  }
+
+  override fun onDestroy() {
+    voz?.shutdown()
+    super.onDestroy()
+  }
+
   private fun enviar(t: String) {
     if (t.isBlank()) return
     if (msgs.length() == 0) { chat.removeAllViews(); chat.gravity = Gravity.TOP }
     guardar(t, true)
     caja.setText("")
-    guardar(responder(t), false)
+    val r = procesar(t)
+    guardar(r, false)
+    voz?.speak(r, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "r")
   }
 
   private fun dictar() {
@@ -226,6 +247,9 @@ class MainActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     setTheme(android.R.style.Theme_Material_NoActionBar)
     super.onCreate(savedInstanceState)
+    voz = android.speech.tts.TextToSpeech(this) { s ->
+      if (s == android.speech.tts.TextToSpeech.SUCCESS) voz?.language = java.util.Locale("es", "ES")
+    }
     window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     window.statusBarColor = Color.BLACK
     window.navigationBarColor = Color.BLACK

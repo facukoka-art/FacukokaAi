@@ -3,6 +3,14 @@ plugins {
   id 'org.jetbrains.kotlin.android'
 }
 android {
+  signingConfigs {
+    debug {
+      storeFile file('prueba.jks')
+      storePassword 'android'
+      keyAlias 'prueba'
+      keyPassword 'android'
+    }
+  }
   namespace 'com.ejemplo.miapp'
   compileSdk 35
   defaultConfig {
